@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Summarizer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary: #6c63ff;
+      --primary-dark: #574fd6;
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1e1e2e;
+      --muted: #6b7280;
+      --border: #e2e8f0;
+      --success-bg: #f0fdf4;
+      --success-border: #86efac;
+      --error-bg: #fff5f5;
+      --error-border: #fca5a5;
+      --error-text: #b91c1c;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3rem 1.5rem;
+      color: var(--text);
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header .logo {
+      font-size: 2.8rem;
+      margin-bottom: 0.5rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    header p {
+      color: var(--muted);
+      margin-top: 0.4rem;
+      font-size: 1rem;
+    }
+
+    /* Card */
+    .card {
+      background: var(--card);
+      border-radius: 20px;
+      box-shadow: 0 8px 32px rgba(108, 99, 255, 0.08);
+      padding: 2.5rem;
+      width: 100%;
+      max-width: 700px;
+    }
+
+    /* Drop zone */
+    .drop-zone {
+      position: relative;
+      border: 2.5px dashed var(--border);
+      border-radius: 14px;
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #fafbff;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--primary);
+      background: #f3f1ff;
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-zone .icon {
+      font-size: 3rem;
+      margin-bottom: 1rem;
+      display: block;
+    }
+
+    .drop-zone .label {
+      font-size: 1rem;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .drop-zone .label span {
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .drop-zone .hint {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 0.4rem;
+    }
+
+    /* File badge */
+    #file-badge {
+      display: none;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: 1.2rem;
+      background: #f3f1ff;
+      border: 1px solid #c4b5fd;
+      border-radius: 8px;
+      padding: 0.55rem 1rem;
+      font-size: 0.88rem;
+      color: var(--primary-dark);
+      font-weight: 500;
+    }
+
+    #file-badge .remove-btn {
+      margin-left: auto;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0;
+    }
+
+    #file-badge .remove-btn:hover { color: var(--error-text); }
+
+    /* Submit button */
+    .btn-primary {
+      margin-top: 1.5rem;
+      width: 100%;
+      padding: 0.9rem;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s, opacity 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn-primary:active:not(:disabled) { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* Progress bar */
+    #progress-wrap {
+      display: none;
+      margin-top: 1.5rem;
+    }
+
+    #progress-wrap p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+      text-align: center;
+    }
+
+    .progress-bar-bg {
+      background: var(--border);
+      border-radius: 99px;
+      height: 6px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), #a78bfa);
+      border-radius: 99px;
+      width: 0%;
+      transition: width 0.4s ease;
+      animation: indeterminate 1.4s infinite ease-in-out;
+    }
+
+    @keyframes indeterminate {
+      0%   { transform: translateX(-100%); width: 60%; }
+      100% { transform: translateX(200%);  width: 60%; }
+    }
+
+    /* Error box */
+    #error-box {
+      display: none;
+      margin-top: 1.5rem;
+      background: var(--error-bg);
+      border: 1px solid var(--error-border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      color: var(--error-text);
+      font-size: 0.92rem;
+      display: none;
+      align-items: flex-start;
+      gap: 0.6rem;
+    }
+
+    /* Result */
+    #result {
+      display: none;
+      margin-top: 2rem;
+    }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+    }
+
+    .result-header h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .meta-badge {
+      font-size: 0.78rem;
+      background: #f3f1ff;
+      color: var(--primary-dark);
+      border: 1px solid #c4b5fd;
+      border-radius: 99px;
+      padding: 0.2rem 0.7rem;
+      font-weight: 500;
+    }
+
+    #summary-text {
+      background: var(--success-bg);
+      border: 1px solid var(--success-border);
+      border-radius: 12px;
+      padding: 1.4rem 1.6rem;
+      font-size: 0.97rem;
+      line-height: 1.85;
+      color: #166534;
+      white-space: pre-wrap;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .btn-secondary {
+      background: none;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 0.45rem 1rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      font-weight: 500;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 2.5rem;
+      font-size: 0.8rem;
+      color: #9ca3af;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">📄</div>
+    <h1>PDF Summarizer</h1>
+    <p>Upload any PDF and get an instant AI-generated summary.</p>
+  </header>
+
+  <div class="card">
+    <form id="upload-form">
+
+      <!-- Drop zone -->
+      <div class="drop-zone" id="drop-zone">
+        <input type="file" id="pdf-input" name="pdf" accept=".pdf" />
+        <span class="icon">☁️</span>
+        <p class="label">Drag &amp; drop your PDF here, or <span>browse</span></p>
+        <p class="hint">PDF only · Max 16 MB</p>
+      </div>
+
+      <!-- File badge -->
+      <div id="file-badge">
+        <span>📎</span>
+        <span id="file-name-text"></span>
+        <button type="button" class="remove-btn" id="remove-file" title="Remove file">✕</button>
+      </div>
+
+      <button type="submit" class="btn-primary" id="submit-btn" disabled>
+        <span>✨</span> Summarize PDF
+      </button>
+    </form>
+
+    <!-- Progress -->
+    <div id="progress-wrap">
+      <p>Analyzing your document, this may take a moment…</p>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- Error -->
+    <div id="error-box" role="alert"></div>
+
+    <!-- Result -->
+    <div id="result">
+      <div class="result-header">
+        <h2>✨ Summary</h2>
+        <span class="meta-badge" id="page-badge"></span>
+      </div>
+      <div id="summary-text"></div>
+      <div class="action-row">
+        <button class="btn-secondary" id="copy-btn">📋 Copy</button>
+        <button class="btn-secondary" id="new-btn">🔄 Summarize another</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>Powered by BART · Runs locally · No data stored</footer>
+
+  <script>
+    const form        = document.getElementById('upload-form');
+    const input       = document.getElementById('pdf-input');
+    const dropZone    = document.getElementById('drop-zone');
+    const fileBadge   = document.getElementById('file-badge');
+    const fileNameTxt = document.getElementById('file-name-text');
+    const removeBtn   = document.getElementById('remove-file');
+    const submitBtn   = document.getElementById('submit-btn');
+    const progressWrap= document.getElementById('progress-wrap');
+    const resultEl    = document.getElementById('result');
+    const summaryEl   = document.getElementById('summary-text');
+    const errorBox    = document.getElementById('error-box');
+    const copyBtn     = document.getElementById('copy-btn');
+    const newBtn      = document.getElementById('new-btn');
+    const pageBadge   = document.getElementById('page-badge');
+
+    function showFile(file) {
+      fileNameTxt.textContent = file.name;
+      fileBadge.style.display = 'flex';
+      submitBtn.disabled = false;
+    }
+
+    function clearFile() {
+      input.value = '';
+      fileBadge.style.display = 'none';
+      submitBtn.disabled = true;
+    }
+
+    function showError(msg) {
+      errorBox.textContent = '⚠️  ' + msg;
+      errorBox.style.display = 'flex';
+    }
+
+    function hideError() {
+      errorBox.style.display = 'none';
+    }
+
+    // File input change
+    input.addEventListener('change', () => {
+      if (input.files[0]) showFile(input.files[0]);
+    });
+
+    // Remove file
+    removeBtn.addEventListener('click', clearFile);
+
+    // Drag-and-drop
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.name.toLowerCase().endsWith('.pdf')) {
+        // Assign to input
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        showFile(file);
+      } else {
+        showError('Please drop a PDF file.');
+      }
+    });
+
+    // Form submit
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = input.files[0];
+      if (!file) return;
+
+      // Reset UI
+      hideError();
+      resultEl.style.display = 'none';
+      progressWrap.style.display = 'block';
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>⏳</span> Summarizing…';
+
+      const formData = new FormData();
+      formData.append('pdf', file);
+
+      try {
+        const res  = await fetch('/summarize', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+
+        summaryEl.textContent = data.summary;
+        pageBadge.textContent = `${data.pages} page${data.pages !== 1 ? 's' : ''}`;
+        resultEl.style.display = 'block';
+        resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        progressWrap.style.display = 'none';
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<span>✨</span> Summarize PDF';
+      }
+    });
+
+    // Copy to clipboard
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(summaryEl.textContent);
+        copyBtn.textContent = '✅ Copied!';
+        setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 2000);
+      } catch {
+        copyBtn.textContent = 'Copy failed';
+      }
+    });
+
+    // Summarize another
+    newBtn.addEventListener('click', () => {
+      clearFile();
+      resultEl.style.display = 'none';
+      hideError();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  </script>
+</body>
+</html>
